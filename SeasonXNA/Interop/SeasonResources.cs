@@ -27,6 +27,19 @@ public static class SeasonResources
         catch { image.Dispose(); throw; }
     }
 
+    /// <summary>
+    /// Uploads straight-alpha RGBA8 pixels as a 2D texture. The image backend takes ownership of
+    /// <paramref name="pixels"/> on success; the caller must not dispose it afterwards.
+    /// </summary>
+    public static Texture2D LoadTexture(string name, global::Season.Basic.INativeImageDecoder pixels)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(pixels);
+        var image = NativeImage.Create(name, NativeVector2.One, pixels);
+        try { return TakeTextureOwnership(image); }
+        catch { image.Dispose(); throw; }
+    }
+
     /// <summary>The returned font is managed by Season/GC, not a disposable GPU object.</summary>
     public static SpriteFont LoadFont(string path, int size)
     {

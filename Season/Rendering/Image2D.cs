@@ -69,6 +69,20 @@ public sealed class Image2D : IDisposable
             ?? throw new PlatformNotSupportedException("The current platform does not implement the immediate 2D backend.");
     }
 
+    /// <summary>
+    /// Creates an image from straight-alpha RGBA8 pixels. The backend takes ownership of
+    /// <paramref name="pixels"/> on success. Do not call within a rendering pass.
+    /// </summary>
+    public static Image2D Create(string name, Vector2 designSize, Season.Basic.INativeImageDecoder pixels)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Rect2D.ValidateSize(designSize);
+        ArgumentNullException.ThrowIfNull(pixels);
+        var graphics = Season.Basic.Graphics.Instance ?? throw new InvalidOperationException("Graphics device not initialized.");
+        return graphics.Immediate2D?.LoadImage(pixels, name, designSize)
+            ?? throw new PlatformNotSupportedException("The current platform does not implement the immediate 2D backend.");
+    }
+
     public static Task<Image2D> LoadAsync(string name, Vector2 designSize)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

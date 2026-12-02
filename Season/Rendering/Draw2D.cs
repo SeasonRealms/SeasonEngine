@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 // https://github.com/SeasonRealms/SeasonEngine
 
+using Season.Basic;
 using FontFace = Season.Fonts.Font;
 
 namespace Season.Rendering;
@@ -24,6 +25,13 @@ public interface IImmediate2DBackend : IDisposable
     Image2D LoadImage(string name, Vector2 designSize);
     Task<Image2D> LoadImageAsync(string name, Vector2 designSize)
         => Task.Run(() => LoadImage(name, designSize));
+    /// <summary>
+    /// Creates a 2D image from straight-alpha RGBA8 pixels. The backend takes ownership of
+    /// <paramref name="pixels"/> on success; on failure the caller keeps ownership.
+    /// Platforms that cannot upload raw pixels keep the default NotSupportedException.
+    /// </summary>
+    Image2D LoadImage(INativeImageDecoder pixels, string name, Vector2 designSize)
+        => throw new NotSupportedException("The platform does not support uploading 2D pixels.");
     /// <summary>
     /// Batch-loads up to <paramref name="maxCount"/> glyphs of the font's pre-baked glyph pack into the
     /// platform glyph atlas. Called on the frame thread (loading screens). Returns the number of glyphs

@@ -106,6 +106,49 @@ internal unsafe partial class Graphics
             finally { BaseApp.ResizeSemaphore.Release(); }
         }
 
+        public Image2D LoadImage(Season.Basic.INativeImageDecoder pixels, string name, Vector2 designSize)
+        {
+            ArgumentNullException.ThrowIfNull(pixels);
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            Rect2D.ValidateSize(designSize);
+            if (Metal.Device.GraphicsEncoder != null)
+                throw new InvalidOperationException("Load images before rendering.");
+            BaseApp.ResizeSemaphore.Wait();
+            try
+            {
+                lock (_lifetime)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    // Not registered in DictionaryMtlTexture: DynamicTextureCache is the only cache layer.
+                    var texture = MtlTexture.CreateFromDecoder(pixels);
+                    texture.Name = name;
+                    try { owner.ExecuteUpload(); }
+                    catch
+                    {
+                        Metal.Device.TextureUploadBatch.GetTasks().Remove(texture);
+                        texture.Dispose();
+                        throw;
+                    }
+
+                    var lease = new ImageLease(this, name, texture);
+                    try
+                    {
+                        var image = new Image2D(name, designSize, lease);
+                        _leases.Add(lease);
+                        return image;
+                    }
+                    catch { Release(lease); throw; }
+                }
+            }
+            finally
+            {
+                // Metal's CreateFromDecoder does not consume the decoder; release it here so the
+                // "backend takes ownership" contract matches the Windows overload.
+                pixels.Dispose();
+                BaseApp.ResizeSemaphore.Release();
+            }
+        }
+
         public int PrewarmGlyphs(FontFace font, int maxCount)
         {
             ArgumentNullException.ThrowIfNull(font);

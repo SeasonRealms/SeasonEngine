@@ -90,6 +90,74 @@ public static class TouchService
     /// </summary>
     public static Vector2? LastDownPos = null;
 
+    // A completed tap that no consumer has picked up yet. The IsReleased pulse only lives for a
+    // single Update, and a game running its logic on a fixed step may skip a display frame, so a
+    // release can be sampled between two logic steps. A latched tap survives until a consumer
+    // takes it, a newer release replaces it, or the next press or cancel drops it.
+    static readonly object tapLock = new();
+
+    static bool hasPendingTap;
+
+    static Vector2 pendingTapPos;
+
+    /// <summary>
+    /// True while a completed tap is still waiting for a consumer. Unlike <see cref="IsReleased"/>
+    /// this is not a single-frame pulse, so a fixed-step consumer that skips a display frame
+    /// still sees the click.
+    /// </summary>
+    public static bool HasPendingTap
+    {
+        get
+        {
+            lock (tapLock)
+            {
+                return hasPendingTap;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the latched tap, if any, and returns the position where the press began: a tap that
+    /// started and ended between two frames never computed MouseOver, so hit tests have to use
+    /// the point the press started from, like the platform's own touch delivery does.
+    /// </summary>
+    public static bool TryConsumeTap(out Vector2 position)
+    {
+        lock (tapLock)
+        {
+            if (!hasPendingTap)
+            {
+                position = Vector2.Zero;
+
+                return false;
+            }
+
+            position = pendingTapPos;
+
+            hasPendingTap = false;
+
+            return true;
+        }
+    }
+
+    static void LatchTap(Vector2 downPosition)
+    {
+        lock (tapLock)
+        {
+            hasPendingTap = true;
+
+            pendingTapPos = downPosition;
+        }
+    }
+
+    static void DropPendingTap()
+    {
+        lock (tapLock)
+        {
+            hasPendingTap = false;
+        }
+    }
+
     /// <summary>Reports a primary press; called by the platform on its UI thread.</summary>
     internal static void RaiseDown(float x, float y)
     {
@@ -154,6 +222,9 @@ public static class TouchService
                 case TouchEventType.Down:
                     LastDownPos = touchEvent.Position;
 
+                    // A tap nobody took before the next press belongs to a gesture that is over.
+                    DropPendingTap();
+
                     // Start the move delta from the new press rather than from wherever the
                     // pointer happened to be on the previous frame.
                     PoXPre = null;
@@ -168,6 +239,8 @@ public static class TouchService
                     if (LastDownPos is Vector2 downPos && Vector2.Distance(downPos, touchEvent.Position) <= TapSlop)
                     {
                         IsReleased = true;
+
+                        LatchTap(downPos);
                     }
                     else
                     {
@@ -179,6 +252,8 @@ public static class TouchService
 
                 case TouchEventType.Cancel:
                     LastDownPos = null;
+
+                    DropPendingTap();
 
                     break;
             }
@@ -192,6 +267,8 @@ public static class TouchService
         {
             LastDownPos = CurrentPos();
 
+            DropPendingTap();
+
             PoXPre = null;
 
             PoYPre = null;
@@ -201,6 +278,8 @@ public static class TouchService
             if (Vector2.Distance(levelDownPos, levelUpPos) <= TapSlop)
             {
                 IsReleased = true;
+
+                LatchTap(levelDownPos);
             }
             else
             {

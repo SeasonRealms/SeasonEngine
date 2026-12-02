@@ -82,6 +82,38 @@ internal unsafe partial class Graphics
             finally { BaseApp.ResizeSemaphore.Release(); }
         }
 
+        public Image2D LoadImage(Season.Basic.INativeImageDecoder pixels, string name, Vector2 designSize)
+        {
+            ArgumentNullException.ThrowIfNull(pixels);
+            ArgumentException.ThrowIfNullOrWhiteSpace(name);
+            Rect2D.ValidateSize(designSize);
+            BaseApp.ResizeSemaphore.Wait();
+            try
+            {
+                lock (_lifetime)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    // Not registered in DictionaryDXTexture: the caller (DynamicTextureCache) owns the
+                    // handle and DynamicTextureCache is the only cache layer, so there is no second
+                    // registry to keep in sync after CacheManager.Remove.
+                    var texture = DXTexture.CreateFromDecoder(pixels);
+                    texture.Name = name;
+                    try { owner.ExecuteUpload(); }
+                    catch { texture.Dispose(); throw; }
+
+                    var lease = new ImageLease(this, name, texture);
+                    try
+                    {
+                        var image = new Image2D(name, designSize, lease);
+                        _leases.Add(lease);
+                        return image;
+                    }
+                    catch { Release(lease); throw; }
+                }
+            }
+            finally { BaseApp.ResizeSemaphore.Release(); }
+        }
+
         public int PrewarmGlyphs(FontFace font, int maxCount)
         {
             ArgumentNullException.ThrowIfNull(font);
